@@ -1,0 +1,23 @@
+﻿{
+    "version":  1,
+    "rules":  [
+                  {
+                      "priority":  100,
+                      "description":  "Ask Ella before spending or transferring money.",
+                      "id":  "money_requires_approval",
+                      "action":  "require_confirmation"
+                  },
+                  {
+                      "priority":  100,
+                      "description":  "Ask Ella before restarting, resetting, or shutting down the computer.",
+                      "id":  "reset_requires_approval",
+                      "action":  "require_confirmation"
+                  },
+                  {
+                      "priority":  100,
+                      "description":  "Draft and read messages, but ask Ella before sending.",
+                      "id":  "messages_require_approval",
+                      "action":  "require_confirmation"
+                  }
+              ]
+}

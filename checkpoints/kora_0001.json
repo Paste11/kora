@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "epoch": 60,
+  "loss": 0.031019254303854427,
+  "vocab_size": 575,
+  "context_length": 64,
+  "embedding_dim": 128,
+  "num_heads": 4,
+  "num_layers": 3,
+  "created_at": "2026-07-21T20:35:14"
+}

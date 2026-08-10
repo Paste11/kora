@@ -1,0 +1,48 @@
+# --- Environments and caches -----------------------------------------
+.venv/
+.cache/
+__pycache__/
+*.pyc
+.pytest_cache/
+.vscode/
+
+# --- Secrets ----------------------------------------------------------
+# Generated on first run and printed at startup. Anything holding this
+# token can drive Kora's capability API, so it never leaves the machine.
+kora_os/data/agent_token.txt
+.env
+*.env
+!.env.example
+
+# --- Runtime state ----------------------------------------------------
+# Ella's memories, knowledge, corrections history, and the self-
+# development bookkeeping. Personal, churns constantly, and every one is
+# recreated empty on first run.
+*.db
+*.log
+logs/*
+exports/*
+sandbox/*
+quarantine/*
+backups/*
+kora_os/data/drive_history.json
+kora_os/data/relocations.json
+
+# --- Model weights ----------------------------------------------------
+# Rebuild with training/. A 61 MB checkpoint per run is not history
+# worth keeping in a repository, and git cannot diff them anyway.
+*.pt
+*.bin
+checkpoints/pretrain/
+models/*
+
+# --- Bulk training corpora --------------------------------------------
+# ~1.3 GB of downloaded public-domain text plus its tokenized form.
+# Refetch with: python -m training.fetch_corpus
+datasets/sources/
+datasets/pretrain/
+datasets/cleaned/
+
+# Kept deliberately: datasets/raw/ and datasets/corrections/ are
+# hand-authored persona material, not downloads. They are the corpus
+# that makes Kora sound like Kora.

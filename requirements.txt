@@ -1,0 +1,33 @@
+# Kora's dependencies, grouped by which part of her stops working
+# without them. Every one of these is imported lazily, inside the
+# function that needs it, so a missing package degrades one capability
+# instead of killing startup - but "degrades gracefully" is not the same
+# as "works", and a rebuild from this file should produce a Kora that
+# actually runs. That is what the groups below are for.
+
+# The brain: tokenizer, transformer, training, and the chat CLI
+# (run_kora.bat). Without these there is no Kora at all.
+torch
+tokenizers
+numpy
+tqdm
+matplotlib
+pytest
+
+# Kora OS: the assistant layer (run_kora_os.bat / kora.bat) - the API
+# server, the desktop window, the routine checks, and the reasoning
+# engine. The chat CLI runs fine without these; Kora OS does not start.
+fastapi
+uvicorn
+httpx
+psutil
+pywebview
+anthropic
+
+# Voice. Genuinely optional: Speaker.available() and the listener both
+# check for their package first and stay quiet when it is absent, so
+# Kora OS runs fully without this group. faster-whisper pulls in
+# ctranslate2, and sounddevice needs PortAudio present on the system.
+faster-whisper
+sounddevice
+pyttsx3

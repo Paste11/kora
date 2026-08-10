@@ -72,6 +72,35 @@ SAMPLE_PROMPTS: tuple[str, ...] = (
 )
 
 
+def _load_bulk_slice(path: Path, megabytes: int) -> np.ndarray:
+    """Read a bounded slice of the replay corpus into resident memory.
+
+    ``training.pretrain`` memory-maps the full 327 MB corpus, which is
+    right for a run that has the machine to itself: the OS pages in only
+    the windows being read. Fine-tuning does not have that luxury. It
+    runs while Ella is using the laptop, and the first attempt died at
+    step ~600 with an access violation (0xC0000005) rather than a Python
+    exception - a native crash, with 1.1 GB free and random-offset page
+    faults against a mapped file.
+
+    A fixed slice held in RAM removes the page-fault path entirely. The
+    cost is seeing less of the corpus, which does not matter here: replay
+    only needs enough English to stop the persona pulling the model off
+    course, and 64 MB is roughly 16 million tokens for a 1,200-step run
+    that will touch a few hundred thousand.
+    """
+
+    if not path.exists():
+        return np.zeros(0, dtype=np.uint16)
+
+    wanted = max(1, megabytes) * 1024**2
+    available = path.stat().st_size
+    count = min(wanted, available) // np.dtype(np.uint16).itemsize
+
+    with path.open("rb") as handle:
+        return np.fromfile(handle, dtype=np.uint16, count=int(count))
+
+
 def _encode(path: Path, tokenizer) -> np.ndarray:
     """Tokenize a text file into a flat uint16 array."""
 
@@ -190,6 +219,26 @@ def _sample(model, tokenizer, prompt: str, max_new_tokens: int = 40) -> str:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Fine-tune the pretrained model.")
     parser.add_argument("--steps", type=int, default=1500)
+    parser.add_argument(
+        "--batch-size",
+        type=int,
+        default=8,
+        help=(
+            "Rows per step. Halving this roughly halves both memory and "
+            "time per step, which matters on a machine that is already "
+            "short of RAM - the alternative is swapping, which is slower "
+            "than the smaller batch by a wide margin."
+        ),
+    )
+    parser.add_argument(
+        "--bulk-slice-mb",
+        type=int,
+        default=64,
+        help=(
+            "Replay corpus held in RAM. Kept resident rather than memory "
+            "mapped so a low-memory machine cannot fault mid-step."
+        ),
+    )
     parser.add_argument("--persona-ratio", type=float, default=0.25)
     parser.add_argument("--learning-rate", type=float, default=3e-5)
     parser.add_argument("--eval-every", type=int, default=250)
@@ -251,11 +300,8 @@ def main() -> int:
     persona_train = _encode(COMPILED_DATASET_FILE, tokenizer)
     persona_val = _encode(COMPILED_VALIDATION_DATASET_FILE, tokenizer)
 
-    bulk_path = PRETRAIN_DIRECTORY / "train.bin"
-    bulk = (
-        np.memmap(bulk_path, dtype=np.uint16, mode="r")
-        if bulk_path.exists()
-        else np.zeros(0, dtype=np.uint16)
+    bulk = _load_bulk_slice(
+        PRETRAIN_DIRECTORY / "train.bin", arguments.bulk_slice_mb
     )
 
     config = TrainConfig(
@@ -263,7 +309,7 @@ def main() -> int:
         num_layers=spec.num_layers,
         num_heads=spec.num_heads,
         context_length=spec.context_length,
-        batch_size=8,
+        batch_size=arguments.batch_size,
         learning_rate=arguments.learning_rate,
         warmup_steps=min(100, max(10, arguments.steps // 10)),
     )
@@ -323,10 +369,20 @@ def main() -> int:
             )
             bulk_loss = _evaluate(model, bulk, config, loss_fn, 10, generator)
 
+            # The held-out persona split is ~50 tokens - two chunks out of
+            # eight. That is far too small to be a real signal, so the
+            # corpus the model is actually being steered toward is
+            # reported alongside it. Neither number alone means much:
+            # persona-train falling while bulk holds steady is what
+            # learning a voice without forgetting English looks like.
+            persona_fit = _evaluate(
+                model, persona_train, config, loss_fn, 10, generator
+            )
+
             print(
                 f"step {step:>6,} | train {running / max(1, counted):.4f} "
-                f"| persona {persona_loss:.4f} | bulk {bulk_loss:.4f} "
-                f"| {time.time() - started:.0f}s"
+                f"| persona-fit {persona_fit:.4f} | persona-val {persona_loss:.4f} "
+                f"| bulk {bulk_loss:.4f} | {time.time() - started:.0f}s"
             )
             running, counted = 0.0, 0
 

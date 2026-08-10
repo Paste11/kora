@@ -1,48 +1,71 @@
-# --- Environments and caches -----------------------------------------
+# --- Python -----------------------------------------------------------
 .venv/
-.cache/
 __pycache__/
 *.pyc
+*.pyo
 .pytest_cache/
+.cache/
+
+# --- Editors ----------------------------------------------------------
 .vscode/
+.idea/
 
 # --- Secrets ----------------------------------------------------------
-# Generated on first run and printed at startup. Anything holding this
-# token can drive Kora's capability API, so it never leaves the machine.
+# The token an attached agent presents to reach Kora's local API. It is
+# generated on first run and grants access to every capability she has,
+# so it must never be committed.
 kora_os/data/agent_token.txt
 .env
 *.env
 !.env.example
 
 # --- Runtime state ----------------------------------------------------
-# Ella's memories, knowledge, corrections history, and the self-
-# development bookkeeping. Personal, churns constantly, and every one is
-# recreated empty on first run.
+# Databases hold Ella's memories, taught corrections, the knowledge
+# graph, and the self-development audit trail. They are personal data
+# and machine-specific, and every one of them is created on demand.
 *.db
-*.log
-logs/*
-exports/*
-sandbox/*
-quarantine/*
-backups/*
+*.db-journal
+*.sqlite
+*.sqlite3
+
+logs/
+exports/
+sandbox/
+quarantine/
+backups/
 kora_os/data/drive_history.json
 kora_os/data/relocations.json
+*.log
 
 # --- Model weights ----------------------------------------------------
-# Rebuild with training/. A 61 MB checkpoint per run is not history
-# worth keeping in a repository, and git cannot diff them anyway.
+# Checkpoints are build artifacts, not source. The .json sidecars beside
+# them are kept deliberately: they are a few hundred bytes each and they
+# record exactly which architecture and tokenizer produced a checkpoint,
+# which is the history worth having in git.
 *.pt
-*.bin
+*.pth
+*.gguf
+*.safetensors
 checkpoints/pretrain/
-models/*
+models/
 
-# --- Bulk training corpora --------------------------------------------
-# ~1.3 GB of downloaded public-domain text plus its tokenized form.
-# Refetch with: python -m training.fetch_corpus
+# --- Datasets ---------------------------------------------------------
+# Kept: datasets/raw and datasets/corrections. Those are Kora's seed
+# persona and the corrections Ella has actually taught her - small,
+# hand-written, and the thing that makes her *her*.
+#
+# Ignored: everything downloaded or generated. The bulk corpus is 576 MB
+# of public text that training.fetch_corpus re-downloads on demand, and
+# the tokenized .bin files are derived from it.
 datasets/sources/
 datasets/pretrain/
 datasets/cleaned/
+*.bin
+*.bz2
 
-# Kept deliberately: datasets/raw/ and datasets/corrections/ are
-# hand-authored persona material, not downloads. They are the corpus
-# that makes Kora sound like Kora.
+# --- Build / OS -------------------------------------------------------
+dist/
+build/
+*.egg-info/
+Thumbs.db
+desktop.ini

@@ -102,18 +102,21 @@ HOST = os.getenv("KORA_OS_HOST", "127.0.0.1")
 PORT = int(os.getenv("KORA_OS_PORT", "8765"))
 
 # --- Brain -----------------------------------------------------------
-# Claude Opus 5. Adaptive thinking is on by default on this model, and
-# temperature/top_p/top_k are rejected outright - steer with prompting.
-CLAUDE_MODEL = os.getenv("KORA_CLAUDE_MODEL", "claude-opus-5")
-CLAUDE_MAX_TOKENS = 16000
-
-# low | medium | high | xhigh | max. "high" is the API default and the
-# right balance for an assistant that mixes chat with agentic tool use.
-CLAUDE_EFFORT = os.getenv("KORA_CLAUDE_EFFORT", "high")
+# The reasoning engine is Ollama, running on this machine. There is no API
+# key and no paid tier anywhere in Kora: a machine with no network still
+# answers from a model on this disk. Which model is chosen with
+# KORA_OLLAMA_MODEL (see kora_os.brains.ollama_brain).
 
 # Hard ceiling on tool-use round trips in a single turn, so a confused
-# loop costs a bounded number of API calls instead of an unbounded one.
+# loop costs a bounded number of model calls instead of an unbounded one.
 MAX_TOOL_ITERATIONS = 12
+
+# How much of what Kora remembers may go in front of the model per
+# message. Bounded in both count and characters: a 3B model handed a page
+# of notes starts answering the notes instead of the question, so a few
+# lines that match the message are worth more than a pile that might.
+MEMORY_PROMPT_MAX_ITEMS = int(os.getenv("KORA_MEMORY_PROMPT_ITEMS", "5"))
+MEMORY_PROMPT_MAX_CHARS = int(os.getenv("KORA_MEMORY_PROMPT_CHARS", "700"))
 
 # --- Capability limits -----------------------------------------------
 # Reading is unrestricted by tier, but not unbounded in size: a 4 GB log

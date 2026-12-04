@@ -73,7 +73,7 @@ def test_file_url_is_refused():
     without this a file:// URL would read a private key at AUTO tier.
     """
 
-    tier, label = classify_url("file:///C:/Users/goldie/.ssh/id_rsa")
+    tier, label = classify_url("file:///C:/Users/example/.ssh/id_rsa")
 
     assert tier is Tier.NEVER
     assert "file" in label
@@ -159,7 +159,7 @@ def test_strongest_escalation_wins_across_arguments():
     """Iteration order must not decide the verdict."""
 
     tier, _label = classify_arguments(
-        {"path": "D:/Project-Kora/.env", "target": "C:/Users/goldie/.ssh/id_rsa"}
+        {"path": "D:/Project-Kora/.env", "target": "C:/Users/example/.ssh/id_rsa"}
     )
 
     assert tier is Tier.NEVER

@@ -10,7 +10,7 @@ local model. That model was trained on roughly 690 unique tokens; asking
 it to be a JARVIS brain produces gibberish. Its slot in the architecture
 is real and stays open - ``kora_os.brains.router`` will use whatever
 lives here first - but until a capable local model is installed, an
-unconfident answer is passed to Claude rather than faked.
+unconfident answer is passed to the reasoning engine rather than faked.
 """
 
 from __future__ import annotations
@@ -72,7 +72,7 @@ class LocalKoraBrain:
         on_text: TextStream | None = None,
         on_tool: ToolStream | None = None,
     ) -> BrainReply | None:
-        """Answer only when confident. Returns ``None`` to defer to Claude."""
+        """Answer only when confident. Returns ``None`` to defer to the model."""
 
         if not self.available:
             return None
@@ -107,8 +107,8 @@ class LocalKoraBrain:
             return None
 
         # Only the socially-obvious intents are answered locally. Anything
-        # that might need to look at the machine goes to Claude, which has
-        # the capabilities.
+        # that might need to look at the machine goes to the model, which
+        # has the capabilities.
         handlers = {
             Intent.GREETING: "respond_greeting",
             Intent.GOOD_MORNING: "respond_good_morning",

@@ -50,13 +50,17 @@ checkpoints/pretrain/
 models/
 
 # --- Datasets ---------------------------------------------------------
-# Kept: datasets/raw and datasets/corrections. Those are Kora's seed
-# persona and the corrections Ella has actually taught her - small,
-# hand-written, and the thing that makes her *her*.
-#
-# Ignored: everything downloaded or generated. The bulk corpus is 576 MB
-# of public text that training.fetch_corpus re-downloads on demand, and
-# the tokenized .bin files are derived from it.
+# Personal, never published: datasets/raw is Kora's seed persona and
+# datasets/corrections is what Ella has actually taught her. Both are
+# small and hand-written, and they are hers - they live on her machine
+# only. A missing directory reads as "no seed material", so a clone
+# still builds a corpus.
+datasets/raw/
+datasets/corrections/
+
+# Ignored too: everything downloaded or generated. The bulk corpus is
+# 576 MB of public text that training.fetch_corpus re-downloads on
+# demand, and the tokenized .bin files are derived from it.
 datasets/sources/
 datasets/pretrain/
 datasets/cleaned/

@@ -1,7 +1,7 @@
 """One FastAPI app: the GUI's backend and the agent API, on the same port.
 
-Keeping them in one process is deliberate. The endpoints Claude Code
-attaches to are the same ones the GUI drives, so there is no second
+Keeping them in one process is deliberate. The endpoints an external
+agent attaches to are the same ones the GUI drives, so there is no second
 implementation to drift - and an external agent's CONFIRM-tier actions
 surface as approval cards in Ella's window, exactly like her own do.
 
@@ -24,9 +24,11 @@ from core.audit_log import AuditLog
 from kora_os.api import auth
 from kora_os.brains.router import BrainRouter
 from kora_os.capabilities import build_registry
+from kora_os.commands import ChatCommands
 from kora_os.permissions.gate import PermissionGate, PermissionRequest
 from kora_os.routines import RoutineRunner
 from kora_os.settings import GUI_DIRECTORY, ensure_runtime_directories
+from memory.manager import MemoryManager
 
 
 class Hub:
@@ -103,7 +105,13 @@ class KoraOS:
         self.gate = PermissionGate(audit=self.audit)
         self.gate.set_confirm_callback(self.hub.request_approval)
         self.registry = build_registry(self.gate)
-        self.brain = BrainRouter(self.registry)
+
+        # One memory store for the whole process: the model reads it to
+        # answer, and /remember writes to it. Two instances would be two
+        # connections to the same file with no benefit.
+        self.memory = MemoryManager(audit_log=self.audit)
+        self.brain = BrainRouter(self.registry, memory=self.memory)
+        self.commands = ChatCommands(memory=self.memory, audit=self.audit)
         self.routines = RoutineRunner(audit=self.audit)
         self.history: list[dict[str, Any]] = []
 
@@ -226,6 +234,14 @@ async def chat(payload: dict[str, Any]) -> JSONResponse:
     if not message:
         raise HTTPException(status_code=400, detail="message is required")
 
+    # Commands change what Kora knows, so they are answered here rather
+    # than sent to the model as a prompt. They are not appended to the
+    # conversation history either: an instruction is not a turn.
+    command = kora.commands.handle(message)
+
+    if command is not None:
+        return JSONResponse(command.as_reply())
+
     reply = await kora.brain.respond(message, history=kora.history)
 
     kora.history.append({"role": "user", "content": message})
@@ -277,6 +293,19 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
             message = str(payload.get("message", "")).strip()
 
             if not message:
+                continue
+
+            # Same rule as /api/chat: commands are answered before the
+            # brain is consulted, and never become conversation turns.
+            command = kora.commands.handle(message)
+
+            if command is not None:
+                await websocket.send_json({"type": "reply_start"})
+                await websocket.send_json({
+                    "type": "reply_delta",
+                    "text": command.text,
+                })
+                await websocket.send_json({"type": "reply_end", **command.as_reply()})
                 continue
 
             await websocket.send_json({"type": "reply_start"})

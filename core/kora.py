@@ -482,9 +482,9 @@ class Kora:
     def learn_correction(
         self,
         situation: str,
-        incorrect_response: str,
-        corrected_response: str,
-        lesson: str,
+        incorrect_response: str = "",
+        corrected_response: str = "",
+        lesson: str = "",
     ) -> dict[str, Any]:
         return self.learning.learn_correction(
             situation=situation,

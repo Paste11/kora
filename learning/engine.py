@@ -48,20 +48,31 @@ class LearningEngine:
     def learn_correction(
         self,
         situation: str,
-        incorrect_response: str,
-        corrected_response: str,
-        lesson: str,
+        incorrect_response: str = "",
+        corrected_response: str = "",
+        lesson: str = "",
     ) -> dict[str, Any]:
+        """Record something Ella taught.
+
+        ``incorrect_response`` and ``lesson`` are optional because
+        not every correction has them: ``/teach trigger |
+        response`` knows the right answer and nothing about a
+        wrong one. An empty field means "not recorded" and stays
+        empty - a placeholder written here would be invented text
+        in the file that becomes training data.
+
+        ``/correct`` requires all four, but that is the command's
+        rule, not this store's: it is enforced where the fields
+        are asked for, so what it saves is unchanged.
+        """
+
         situation = situation.strip()
-        incorrect_response = incorrect_response.strip()
-        corrected_response = corrected_response.strip()
-        lesson = lesson.strip()
+        incorrect_response = (incorrect_response or "").strip()
+        corrected_response = (corrected_response or "").strip()
+        lesson = (lesson or "").strip()
 
         if not situation:
             raise ValueError("Situation cannot be empty.")
-
-        if not incorrect_response:
-            raise ValueError("Incorrect response cannot be empty.")
 
         if not corrected_response:
             raise ValueError("Corrected response cannot be empty.")

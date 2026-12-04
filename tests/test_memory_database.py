@@ -187,3 +187,82 @@ def test_forget_memory_missing_id_raises_key_error(
 ) -> None:
     with pytest.raises(KeyError):
         memory_database.forget_memory(99999)
+
+def test_search_matches_individual_words_not_the_whole_phrase(
+    memory_database: MemoryDatabase,
+) -> None:
+    memory_database.add_memory(
+        memory_type="fact",
+        subject="Workshop",
+        content="The spare cable for the drill is in the blue drawer.",
+    )
+
+    # "drill cable" appears nowhere as a phrase; both words do.
+    results = memory_database.search("drill cable")
+
+    assert len(results) == 1
+    assert results[0]["subject"] == "Workshop"
+
+
+def test_search_returns_every_memory_containing_any_word(
+    memory_database: MemoryDatabase,
+) -> None:
+    memory_database.add_memory(
+        memory_type="fact",
+        subject="Storage",
+        content="The external drive is on the shelf.",
+    )
+    memory_database.add_memory(
+        memory_type="fact",
+        subject="Workshop",
+        content="A spare cable lives in the drawer.",
+    )
+    memory_database.add_memory(
+        memory_type="fact",
+        subject="Unrelated",
+        content="Nothing relevant here.",
+    )
+
+    results = memory_database.search("drive cable")
+
+    assert {row["subject"] for row in results} == {"Storage", "Workshop"}
+
+
+def test_search_ranks_more_word_matches_first(
+    memory_database: MemoryDatabase,
+) -> None:
+    both = memory_database.add_memory(
+        memory_type="fact",
+        subject="Storage drive",
+        content="The drive cable is loose.",
+        importance=1,
+    )
+    memory_database.add_memory(
+        memory_type="fact",
+        subject="Storage",
+        content="An external drive enclosure.",
+        importance=10,
+    )
+
+    results = memory_database.search("drive cable")
+
+    # Both words beat one word, even against a memory rated 10.
+    assert results[0]["id"] == both
+
+
+def test_search_ignores_punctuation_and_cannot_be_widened_with_wildcards(
+    memory_database: MemoryDatabase,
+) -> None:
+    memory_database.add_memory(
+        memory_type="fact",
+        subject="One",
+        content="Only one row exists.",
+    )
+
+    assert len(memory_database.search("One,")) == 1
+
+    # A bare "%" used to match the whole table through LIKE. It is not a
+    # word, so the query degrades to "everything" - which, with one row,
+    # is still one row rather than a wildcard hit.
+    assert len(memory_database.search("%")) == 1
+    assert memory_database.search("zzzz") == []

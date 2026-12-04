@@ -1,7 +1,7 @@
 """What Kora can do, and the single door every one of those things goes through.
 
 A ``Capability`` bundles three things that are easy to let drift apart:
-the JSON schema Claude sees, the Python that actually runs, and the
+the JSON schema the model sees, the Python that actually runs, and the
 permission tier the call is gated at. Keeping them in one object means a
 new capability cannot be added without declaring how it is gated.
 
@@ -44,7 +44,7 @@ class Capability:
             return self.name.replace("_", " ")
 
     def as_tool(self) -> dict[str, Any]:
-        """The Claude tool definition for this capability."""
+        """The tool definition the model is given for this capability."""
 
         return {
             "name": self.name,
@@ -55,7 +55,7 @@ class Capability:
 
 @dataclass
 class CapabilityResult:
-    """Normalized outcome of a capability call, safe to hand back to Claude."""
+    """Normalized outcome of a capability call, safe to hand back to the model."""
 
     ok: bool
     content: Any
@@ -109,7 +109,7 @@ class CapabilityRegistry:
         return sorted(self._capabilities)
 
     def tool_definitions(self) -> list[dict[str, Any]]:
-        """Every capability as a Claude tool, in a stable order.
+        """Every capability as a tool definition, in a stable order.
 
         Sorted by name deliberately: the tools array renders at the very
         front of the prompt, so a non-deterministic order would change
@@ -155,7 +155,7 @@ class CapabilityRegistry:
 
         try:
             content = await self._run(capability.handler, arguments)
-        except Exception as error:  # surfaced to Claude so it can adapt
+        except Exception as error:  # surfaced to the model so it can adapt
             return CapabilityResult(
                 ok=False,
                 content=None,

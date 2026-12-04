@@ -2,15 +2,15 @@
 
 Where ``core.kora`` is a chat CLI, ``kora_os`` is the whole assistant:
 a GUI, a voice, access to the machine's files and drives, the ability to
-run tasks, and a token-authenticated API so an external agent (Claude
-Code) can attach and keep building her.
+run tasks, and a token-authenticated API so an external agent can
+attach and keep building her.
 
 Layout
 ------
 ``settings``      - paths, ports, model choice, and the D:-drive rules.
 ``permissions``   - the tiered gate every capability call passes through.
-``capabilities``  - what Kora can actually *do*, as Claude tool schemas.
-``brains``        - swappable reasoning engines (Claude now, local later).
+``capabilities``  - what Kora can actually *do*, as tool schemas.
+``brains``        - swappable reasoning engines (Ollama today).
 ``api``           - one FastAPI app: GUI backend + agent API.
 ``gui``           - the front-end served by that app.
 ``voice``         - offline speech-to-text and text-to-speech.

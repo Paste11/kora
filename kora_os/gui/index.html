@@ -156,7 +156,7 @@
   <main>
     <div id="log"></div>
     <div id="composer">
-      <textarea id="input" placeholder="Ask Kora anything - Enter to send, Shift+Enter for a new line"></textarea>
+      <textarea id="input" placeholder="Ask Kora anything, or type /help - Enter to send, Shift+Enter for a new line"></textarea>
       <button id="send">Send</button>
     </div>
   </main>
@@ -273,15 +273,15 @@ function connect() {
     const data = JSON.parse(event.data);
 
     if (data.type === 'ready') {
-      // Report whichever engine is actually active, not just Claude -
-      // a working local model should never read as "brain: offline".
+      // Report whichever engine is actually active. A working local
+      // model should never read as "brain: offline".
       const active = data.brains.active || 'offline';
       const live = active !== 'offline';
       brainPill.textContent = 'brain: ' + active;
       brainPill.className = 'pill ' + (live ? 'on' : 'bad');
 
       if (!live) {
-        const reasons = ['claude', 'ollama']
+        const reasons = ['ollama']
           .map(k => data.brains[k])
           .filter(b => b && !b.available && b.reason)
           .map(b => '- ' + b.reason);

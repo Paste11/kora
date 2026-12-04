@@ -22,7 +22,6 @@ uvicorn
 httpx
 psutil
 pywebview
-anthropic
 
 # Voice. Genuinely optional: Speaker.available() and the listener both
 # check for their package first and stay quiet when it is absent, so

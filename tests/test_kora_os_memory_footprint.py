@@ -98,7 +98,7 @@ def test_unload_requests_immediate_release():
 
 
 def test_tool_schema_conversion_is_lossless():
-    claude_tools = [{
+    tool_schemas = [{
         "name": "read_file",
         "description": "Read a file.",
         "input_schema": {
@@ -108,8 +108,8 @@ def test_tool_schema_conversion_is_lossless():
         },
     }]
 
-    converted = to_ollama_tools(claude_tools)
+    converted = to_ollama_tools(tool_schemas)
 
     assert converted[0]["type"] == "function"
     assert converted[0]["function"]["name"] == "read_file"
-    assert converted[0]["function"]["parameters"] == claude_tools[0]["input_schema"]
+    assert converted[0]["function"]["parameters"] == tool_schemas[0]["input_schema"]

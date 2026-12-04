@@ -1,8 +1,9 @@
-"""The router must fall back on *failure*, not just on absence.
+"""Deterministic first, Ollama second, and nothing paid anywhere.
 
-Motivating bug: an API key with no credit reports available=True and then
-fails every message. If the router only checked availability, Kora would
-sit dead with a perfectly good local model right beside her.
+This file used to test a fallback between two reasoning engines, one of
+which cost money. Kora is free-only now: one engine, and when it is down
+the reply names the command that fixes it instead of degrading into a
+paid one.
 """
 
 from __future__ import annotations
@@ -10,13 +11,16 @@ from __future__ import annotations
 import asyncio
 
 from kora_os.brains.base import BrainReply
+from kora_os.brains.router import BrainRouter
 
 
 class _Stub:
-    def __init__(self, name, available, reply=None, reason=None):
-        self.name = name
+    """A stand-in for the Ollama engine."""
+
+    def __init__(self, available, reply=None, reason=None):
+        self.name = "ollama"
         self.available = available
-        self.model = f"{name}-model"
+        self.model = "stub-model"
         self.unavailable_reason = reason
         self._reply = reply
         self.calls = 0
@@ -26,88 +30,93 @@ class _Stub:
         return self._reply
 
 
-def _router(first, second, preference="claude"):
-    from kora_os.brains.router import BrainRouter
+class _Local:
+    """Never confident unless told otherwise, like the real deterministic stage."""
 
-    router = BrainRouter.__new__(BrainRouter)
-    router.local = _NoLocal()
-    router.claude = first
-    router.ollama = second
-    router.preference = preference
-    return router
-
-
-class _NoLocal:
     name = "local"
     available = True
 
+    def __init__(self, answer=None):
+        self.answer = answer
+        self.calls = 0
+
     async def respond(self, message, history=None, on_text=None, on_tool=None):
-        return None  # never confident, always defers
+        self.calls += 1
+
+        if self.answer is None:
+            return None
+
+        return BrainReply(text=self.answer, source="correction")
 
 
-def test_working_preferred_brain_is_used():
-    good = _Stub("claude", True, BrainReply(text="from claude", source="claude"))
-    other = _Stub("ollama", True, BrainReply(text="from ollama", source="ollama"))
-
-    reply = asyncio.run(_router(good, other).respond("hi"))
-
-    assert reply.text == "from claude"
-    assert other.calls == 0
+def _router(ollama, local=None):
+    router = BrainRouter.__new__(BrainRouter)
+    router.local = local or _Local()
+    router.ollama = ollama
+    return router
 
 
-def test_falls_back_when_preferred_brain_errors():
-    """Available but broken - the no-credit case."""
+def test_a_taught_answer_wins_and_the_model_is_never_called():
+    local = _Local("Morning, Ella.")
+    ollama = _Stub(True, BrainReply(text="from ollama", source="ollama"))
 
-    broken = _Stub("claude", True, BrainReply(text="out of credit", source="error"))
-    working = _Stub("ollama", True, BrainReply(text="from ollama", source="ollama"))
+    reply = asyncio.run(_router(ollama, local).respond("good morning"))
 
-    reply = asyncio.run(_router(broken, working).respond("hi"))
-
-    assert reply.text == "from ollama"
-    assert broken.calls == 1
-    assert working.calls == 1
+    assert reply.text == "Morning, Ella."
+    assert ollama.calls == 0
 
 
-def test_falls_back_when_preferred_brain_is_absent():
-    absent = _Stub("claude", False, reason="no key")
-    working = _Stub("ollama", True, BrainReply(text="from ollama", source="ollama"))
+def test_ollama_answers_when_the_deterministic_stage_defers():
+    ollama = _Stub(True, BrainReply(text="from ollama", source="ollama"))
 
-    reply = asyncio.run(_router(absent, working).respond("hi"))
+    reply = asyncio.run(_router(ollama).respond("tell me something"))
 
     assert reply.text == "from ollama"
+    assert ollama.calls == 1
+
+
+def test_an_absent_engine_says_what_to_run():
+    absent = _Stub(
+        False,
+        reason=(
+            "Ollama is running but 'qwen2.5:3b' is not pulled. "
+            "Run: ollama pull qwen2.5:3b"
+        ),
+    )
+
+    reply = asyncio.run(_router(absent).respond("hello there"))
+
+    assert reply.source == "error"
+    assert "ollama pull" in reply.text
     assert absent.calls == 0
 
 
-def test_local_preference_tries_ollama_first():
-    claude = _Stub("claude", True, BrainReply(text="from claude", source="claude"))
-    ollama = _Stub("ollama", True, BrainReply(text="from ollama", source="ollama"))
+def test_an_engine_error_is_passed_through_unchanged():
+    """Ollama's own message names the fix; rewriting it would lose that."""
 
-    reply = asyncio.run(_router(claude, ollama, preference="local").respond("hi"))
+    broken = _Stub(
+        True, BrainReply(text="My local model errored: ConnectError.", source="error")
+    )
 
-    assert reply.text == "from ollama"
-    assert claude.calls == 0
-
-
-def test_both_broken_reports_every_reason():
-    broken = _Stub("claude", True, BrainReply(text="out of credit", source="error"))
-    absent = _Stub("ollama", False, reason="ollama not installed")
-
-    reply = asyncio.run(_router(broken, absent).respond("hi"))
+    reply = asyncio.run(_router(broken).respond("hi"))
 
     assert reply.source == "error"
-    assert "out of credit" in reply.text
-    assert "not installed" in reply.text
+    assert "ConnectError" in reply.text
 
 
-def test_active_label_prefers_a_working_engine():
-    from kora_os.brains.router import BrainRouter
+def test_the_pill_shows_the_model_that_is_answering():
+    assert _router(_Stub(True)).active_brain_label() == "stub-model"
 
-    router = BrainRouter.__new__(BrainRouter)
-    router.local = _NoLocal()
-    router.claude = _Stub("claude", False, reason="no key")
-    router.ollama = _Stub("ollama", True)
-    router.preference = "claude"
 
-    # Claude is unavailable, so the pill must show the local model
-    # rather than reading "offline" while Ollama is running fine.
-    assert router.active_brain_label() == "ollama-model"
+def test_the_pill_says_offline_when_the_engine_is_down():
+    assert _router(_Stub(False, reason="no ollama")).active_brain_label() == "offline"
+
+
+def test_there_is_no_paid_engine_left_in_the_router():
+    """The point of the change: no Claude, no Anthropic, no key to supply."""
+
+    status = _router(_Stub(True)).status()
+
+    assert set(status) == {"active", "local_responders", "ollama"}
+    assert "claude" not in status
+    assert "anthropic" not in repr(status).lower()

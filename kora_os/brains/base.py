@@ -1,10 +1,9 @@
 """The interface every brain implements, so they stay swappable.
 
-Kora's reasoning engine is meant to change: deterministic responders
-today, Claude for the hard parts, and a local open-weights model later
-once the hardware supports one. Everything upstream of this module
-depends only on ``Brain``, so adding that third engine is a new file
-here, not a rewrite of the GUI or the API.
+Kora's reasoning engine is meant to change: deterministic responders for
+the obvious turns, and a local open-weights model for everything else.
+Everything upstream of this module depends only on ``Brain``, so adding
+another engine is a new file here, not a rewrite of the GUI or the API.
 """
 
 from __future__ import annotations

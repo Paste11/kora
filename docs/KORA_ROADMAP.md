@@ -138,7 +138,7 @@ reasoning engine actually works.
 
 - [x] Permission gate with argument-based escalation (permissions/gate.py)
 - [x] Capability registry — schema, handler, and tier in one object
-- [x] Brain router (brains/router.py — deterministic, then Claude, then Ollama)
+- [x] Brain router (brains/router.py - deterministic first, then Ollama; no paid engine)
 - [x] Tool-call discipline (brains/tool_discipline.py)
 - [x] Two-drive resilience mirror (resilience/mirror.py)
 - [x] Routine read-only checks (routines/checks.py)

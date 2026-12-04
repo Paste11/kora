@@ -81,6 +81,17 @@ def handle_remember(
         )
         return
 
+    existing = kora.memory.find_duplicate(
+        subject=parts[0],
+        content=parts[1],
+    )
+
+    if existing is not None:
+        print(
+            f"Kora: Already knew that (memory #{existing['id']})."
+        )
+        return
+
     memory = kora.remember(
         subject=parts[0],
         content=parts[1],
@@ -144,10 +155,10 @@ def handle_correction(
 
     situation, incorrect_response, corrected_response, lesson = parts
 
-    if not situation or not corrected_response:
+    if not situation or not incorrect_response or not corrected_response:
         print(
             f"{_CORRECT_USAGE}\n"
-            "(Situation and correct answer cannot be empty.)"
+            "(Situation, wrong answer and correct answer cannot be empty.)"
         )
         return
 
@@ -183,9 +194,7 @@ def handle_teach(
 
     kora.learn_correction(
         situation=trigger,
-        incorrect_response="(not specified - taught via /teach)",
         corrected_response=response,
-        lesson="Use this response when the normalized trigger matches.",
     )
 
     print(

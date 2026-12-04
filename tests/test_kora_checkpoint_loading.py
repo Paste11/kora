@@ -26,6 +26,7 @@ import torch
 
 from brain.architecture import Kora as KoraModel
 from brain.checkpoint_manager import CheckpointManager
+from brain.model_spec import ModelSpec
 from config.settings import TOKENIZER_FILE
 from core.audit_log import AuditLog
 from core.kora import Kora
@@ -71,12 +72,18 @@ def checkpoints(tmp_path: Path) -> CheckpointManager:
 
 
 def _save(checkpoints: CheckpointManager, **architecture) -> KoraModel:
+    # Defaults come from config/settings.py instead of being copied here.
+    # The property under test is "a checkpoint matching the configured
+    # architecture loads without warnings", and a hard-coded copy of the
+    # numbers quietly stops testing that as soon as the config changes.
+    configured = ModelSpec.from_settings()
+
     settings = {
-        "vocab_size": 575,
-        "context_length": 64,
-        "embedding_dim": 128,
-        "num_heads": 4,
-        "num_layers": 3,
+        "vocab_size": configured.vocab_size,
+        "context_length": configured.context_length,
+        "embedding_dim": configured.embedding_dim,
+        "num_heads": configured.num_heads,
+        "num_layers": configured.num_layers,
     }
     settings.update(architecture)
 

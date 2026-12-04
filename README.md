@@ -92,14 +92,29 @@ model is ever consulted again:
     /correct situation | wrong answer | correct answer | lesson
     /teach trigger | response
 
-`/teach` is shorthand for `/correct` - it fills in the situation and
-corrected response for you and generates a standard lesson
-("Use this response when the normalized trigger matches."). Use
-`/correct` when you also want to record what Kora said wrong and why,
-`/teach` when you just want to lock in the right answer fast. If you
-give either command the wrong number of `|`-separated fields, Kora
-shows the exact format, a worked example, and how many fields it
-actually received.
+`/teach` is shorthand for `/correct`: it records the trigger and the
+response and nothing else. The wrong answer and the lesson stay empty,
+because `/teach` does not know them, and a placeholder there would be
+invented text in the very file the training corpus is built from. Use
+`/correct` when you also want to record what Kora said wrong and why; it
+still requires all four fields. If you give either command the wrong
+number of `|`-separated fields, Kora shows the exact format, a worked
+example, and how many fields it actually received.
+
+Both commands work from the Kora OS window as well as the terminal, as
+do `/remember`, `/recall` and `/help` (`kora_os/commands.py`). Commands
+are answered before the brain is consulted and never enter the
+conversation history, so a correction applies from the next message on.
+`/recall` matches each word of the query on its own, so `drive cable`
+finds a memory mentioning either word, with memories that contain more
+of the words ranked first.
+
+Saved memories are not write-only: the few that match a message are
+put in front of the model as notes (`kora_os/brains/memory_context.py`),
+bounded in both count and characters (`MEMORY_PROMPT_MAX_ITEMS` and
+`MEMORY_PROMPT_MAX_CHARS`), and common words like "the" are ignored so
+a question does not drag in every note. Saving a fact twice keeps one
+copy - near-duplicates are merged on save.
 
 ### Debug mode
 
@@ -243,11 +258,13 @@ assistant: a desktop window, routine checks, access to the machine's
 files and drives, Govee light control, and a token-authenticated API an
 external agent can attach to. It listens on `127.0.0.1:8765` only.
 
-Kora OS needs `ANTHROPIC_API_KEY` in the environment for its reasoning
-engine (Claude Opus 5). Set it once with `setx ANTHROPIC_API_KEY "..."`
-and open a new terminal — never paste a key into the chat window. Without
-it the GUI, routine checks, and every capability still work; only the
-reasoning stage is offline.
+Kora OS needs no API key and no account. Its reasoning engine is a local
+model served by Ollama: install Ollama, then `ollama pull qwen2.5:3b`
+(the right size for this machine's RAM), and start her. Kora never asks
+for a key in the chat window and never sends anything to a paid service.
+Without Ollama the GUI, routine checks, and every capability still work,
+and corrections and greetings still answer; only the reasoning stage is
+offline, and /api/status says exactly what to run.
 
 ### Running her — use `kora.bat`
 

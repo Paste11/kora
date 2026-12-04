@@ -25,7 +25,8 @@ import pytest
 
 from brain.architecture import Kora as KoraModel
 from brain.checkpoint_manager import CheckpointManager
-from config.settings import TOKENIZER_FILE
+from brain.model_spec import ModelSpec
+from config.settings import TOKENIZER_FILE, VOCAB_SIZE
 from core.audit_log import AuditLog
 from core.kora import Kora
 from knowledge.graph import KnowledgeGraph
@@ -41,15 +42,21 @@ def _kora(tmp_path: Path) -> Kora:
     audit = AuditLog(log_directory=tmp_path / "logs")
 
     checkpoints = CheckpointManager(directory=tmp_path / "checkpoints")
+
+    # Built from config/settings.py so the checkpoint matches the
+    # configured architecture: a warning-free startup is the property
+    # under test here, not one particular set of numbers.
+    configured = ModelSpec.from_settings()
+
     checkpoints.save(
-        model=KoraModel(
-            vocab_size=575, context_length=64, embedding_dim=128,
-            num_heads=4, num_layers=3, dropout=0.0,
-        ),
+        model=configured.build(dropout=0.0),
         optimizer=None,
         metadata={
-            "vocab_size": 575, "context_length": 64, "embedding_dim": 128,
-            "num_heads": 4, "num_layers": 3,
+            "vocab_size": configured.vocab_size,
+            "context_length": configured.context_length,
+            "embedding_dim": configured.embedding_dim,
+            "num_heads": configured.num_heads,
+            "num_layers": configured.num_layers,
         },
     )
 
@@ -91,7 +98,7 @@ def test_startup_reports_a_loaded_brain(kora):
     assert status["status"] == "online"
     assert status["trained"] is True
     assert status["warnings"] == []
-    assert "vocab 575" in status["architecture"]
+    assert f"vocab {VOCAB_SIZE}" in status["architecture"]
 
 
 def test_a_conversation_is_answered_without_the_model(kora):

@@ -30,7 +30,10 @@ if not defined KORA_HOME (
 echo   Launching Kora from %KORA_HOME%
 
 set "PYTHONPATH=%KORA_HOME%"
-set "KORA_MODEL_PROFILE=balanced"
+REM The model profile is deliberately *not* pinned here. It lives in
+REM config/settings.py, whose "balanced" default now matches the trained
+REM checkpoint. Setting it in two places is how the two drift apart, and
+REM a stale pin is invisible until the model starts answering nonsense.
 
 REM Model caches stay off the system drive where they are bulky, but
 REM Ollama's models deliberately live on C: - a model on a drive that

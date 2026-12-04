@@ -2,8 +2,8 @@
 
 Generated locally on first run, stored in a file Ella owns, and never
 committed or transmitted anywhere. This is what "attach yourself to it
-using an API token" means in practice: Claude Code reads this token from
-her machine and calls the local API with it.
+using an API token" means in practice: an external agent reads this
+token from her machine and calls the local API with it.
 
 It is not a substitute for the permission gate. A token holder still has
 to clear every CONFIRM-tier action through Ella, exactly like the GUI

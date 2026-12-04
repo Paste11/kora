@@ -298,8 +298,8 @@ def test_unserializable_arguments_do_not_crash_the_ledger():
 @pytest.mark.parametrize(
     "path",
     [
-        "C:/Users/goldie/.ssh/id_rsa",
-        "C:/Users/goldie/AppData/Local/Google/Chrome/User Data/Default/Login Data",
+        "C:/Users/example/.ssh/id_rsa",
+        "C:/Users/example/AppData/Local/Google/Chrome/User Data/Default/Login Data",
         "D:/Project-Kora/.env",
     ],
 )
@@ -341,7 +341,7 @@ def test_dropping_keys_can_only_reduce_what_the_gate_sees():
     }
 
     report = discipline_arguments(
-        {"name_contains": "chrome", "path": "C:/Users/goldie/.ssh/id_rsa"}, schema
+        {"name_contains": "chrome", "path": "C:/Users/example/.ssh/id_rsa"}, schema
     )
 
     assert report.ok

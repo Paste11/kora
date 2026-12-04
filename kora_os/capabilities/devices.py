@@ -9,7 +9,7 @@ device must have "LAN Control" enabled once in the Govee Home app.
 **Cloud** (fallback): Govee's Developer API, used only when
 ``GOVEE_API_KEY`` is present in the environment. Kora never asks for that
 key in chat and never stores it - Ella sets the environment variable
-herself, exactly like ``ANTHROPIC_API_KEY``.
+herself.
 
 Permission model
 ----------------

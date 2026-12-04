@@ -78,8 +78,15 @@ PROTECTED_PATH_PREFIXES: tuple[str, ...] = (
 MEMORY_DATABASE_FILE = PROJECT_ROOT / "memory" / "kora_memory.db"
 KNOWLEDGE_DATABASE_FILE = PROJECT_ROOT / "knowledge" / "kora_knowledge.db"
 
-# This is updated automatically after tokenizer training.
-VOCAB_SIZE = 575
+# Fallback vocabulary size, used only when no checkpoint records its own.
+# A checkpoint always wins: brain/model_spec.py reads the real vocabulary
+# out of the weights, so this value only describes a from-scratch build.
+# kora_0002.pt was trained against tokenizer/kora_bpe_8192.json.
+#
+# tokenizer/train_tokenizer.py rewrites this line after training a new
+# tokenizer, which is why it has to keep the exact `VOCAB_SIZE = <int>`
+# shape that the regex there looks for.
+VOCAB_SIZE = 8192
 
 @dataclass(frozen=True)
 class ModelProfile:
@@ -93,21 +100,37 @@ class ModelProfile:
     top_k: int
 
 
+# Architecture profiles.
+#
+# "balanced" deliberately mirrors the checkpoint that is actually trained
+# - checkpoints/kora_0002.json, which is the "small" row of
+# training.benchmark_throughput.SIZES. Keeping the two in step is what
+# stops MODEL_PROFILE drifting away from the weights on disk, and stops
+# every start printing a mismatch warning that is really the config
+# talking about a model nobody has.
+#
+# The checkpoint still wins at load time (brain/model_spec.py): these
+# values describe the untrained fallback and the generation defaults, not
+# the trained model.
+#
+# "code-focused" mirrors the benchmark's "medium" row. Nothing has been
+# trained at that size - roughly a week on this CPU - so it describes a
+# target rather than a checkpoint.
 MODEL_PROFILES: dict[str, ModelProfile] = {
     "balanced": ModelProfile(
-        context_length=64,
-        embedding_dim=128,
+        context_length=256,
+        embedding_dim=256,
         num_heads=4,
-        num_layers=3,
+        num_layers=4,
         dropout=0.1,
         max_new_tokens=60,
         temperature=0.75,
         top_k=25,
     ),
     "code-focused": ModelProfile(
-        context_length=128,
-        embedding_dim=256,
-        num_heads=8,
+        context_length=256,
+        embedding_dim=384,
+        num_heads=6,
         num_layers=6,
         dropout=0.08,
         max_new_tokens=120,

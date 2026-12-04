@@ -39,7 +39,7 @@ def test_learn_correction_logs_audit_entry(
 
 @pytest.mark.parametrize(
     "field",
-    ["situation", "incorrect_response", "corrected_response"],
+    ["situation", "corrected_response"],
 )
 def test_learn_correction_rejects_empty_required_fields(
     learning_engine: LearningEngine,
@@ -55,6 +55,21 @@ def test_learn_correction_rejects_empty_required_fields(
 
     with pytest.raises(ValueError):
         learning_engine.learn_correction(**kwargs)
+
+
+def test_teach_style_correction_stores_no_invented_fields(
+    learning_engine: LearningEngine,
+) -> None:
+    """A /teach record holds the trigger and the answer, nothing else."""
+
+    record = learning_engine.learn_correction(
+        situation="hello",
+        corrected_response="Hi Ella. How are you today?",
+    )
+
+    assert record["incorrect_response"] == ""
+    assert record["lesson"] == ""
+    assert record["corrected_response"] == "Hi Ella. How are you today?"
 
 
 def test_learn_correction_allows_empty_lesson(

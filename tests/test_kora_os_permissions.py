@@ -91,7 +91,7 @@ def test_never_tier_is_refused_even_with_an_approver():
 
 
 def test_private_keys_escalate_to_never():
-    tier, label = classify_arguments({"path": "C:/Users/goldie/.ssh/id_rsa"})
+    tier, label = classify_arguments({"path": "C:/Users/example/.ssh/id_rsa"})
 
     assert tier is Tier.NEVER
     assert "SSH" in label
@@ -99,7 +99,7 @@ def test_private_keys_escalate_to_never():
 
 def test_browser_password_store_escalates_to_never():
     tier, _label = classify_arguments(
-        {"path": "C:/Users/goldie/AppData/Local/Google/Chrome/User Data/Default/Login Data"}
+        {"path": "C:/Users/example/AppData/Local/Google/Chrome/User Data/Default/Login Data"}
     )
 
     assert tier is Tier.NEVER
@@ -129,7 +129,7 @@ def test_escalation_applies_to_an_auto_capability():
             "read_file",
             Tier.AUTO,
             "read a file",
-            {"path": "C:/Users/goldie/.ssh/id_ed25519"},
+            {"path": "C:/Users/example/.ssh/id_ed25519"},
         )
     )
 
@@ -258,7 +258,7 @@ def test_autonomy_never_unlocks_credential_stores():
                 "write_file",
                 Tier.CONFIRM,
                 "write a file",
-                {"path": "C:/Users/goldie/.ssh/id_rsa"},
+                {"path": "C:/Users/example/.ssh/id_rsa"},
             )
         )
 

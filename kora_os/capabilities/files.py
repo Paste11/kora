@@ -145,7 +145,7 @@ def read_file(path: str, max_bytes: int = MAX_READ_BYTES) -> dict[str, Any]:
         raw = handle.read(limit)
 
     # Decode leniently: a stray byte in a log file should not turn a
-    # successful read into an error Claude has to work around.
+    # successful read into an error the model has to work around.
     text = raw.decode("utf-8", errors="replace")
 
     return {

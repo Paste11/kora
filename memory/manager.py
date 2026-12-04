@@ -24,7 +24,28 @@ class MemoryManager:
         importance: int = 5,
         confidence: float = 1.0,
         metadata: dict[str, Any] | None = None,
+        dedupe: bool = True,
     ) -> dict[str, Any]:
+        if dedupe:
+            existing = self.database.find_duplicate(
+                subject=subject,
+                content=content,
+            )
+
+            if existing is not None:
+                self.audit.record(
+                    action="remember_duplicate",
+                    status="skipped",
+                    module="memory",
+                    details={
+                        "memory_id": existing["id"],
+                        "subject": subject,
+                        "scope": scope,
+                    },
+                )
+
+                return existing
+
         memory_id = self.database.add_memory(
             memory_type=memory_type,
             subject=subject,
@@ -79,6 +100,32 @@ class MemoryManager:
         )
 
         return results
+
+    def lookup(
+        self,
+        query: str,
+        limit: int = 5,
+    ) -> list[dict[str, Any]]:
+        """Memories matching ``query``, for prompt context.
+
+        Unaudited on purpose: this runs on ordinary chatter, and a
+        recall entry per message would bury the audit log in noise.
+        ``recall`` stays the user-facing, audited search.
+        """
+
+        return self.database.search(query=query, limit=limit)
+
+    def find_duplicate(
+        self,
+        subject: str,
+        content: str,
+    ) -> dict[str, Any] | None:
+        """The existing memory this would duplicate, if any."""
+
+        return self.database.find_duplicate(
+            subject=subject,
+            content=content,
+        )
 
     def correct(
         self,

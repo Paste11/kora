@@ -1,12 +1,12 @@
-"""A local model via Ollama - Kora's brain when there is no API and no internet.
+"""A local model via Ollama - Kora's reasoning engine.
 
-This fills the slot ``kora_os.brains.router`` always reserved. It gives
-Kora reasoning that costs nothing, runs offline, and keeps every message
-on Ella's machine.
+Kora has no paid brain and needs no API key: this is the whole reasoning
+stage. It costs nothing, runs offline, and keeps every message on Ella's
+machine.
 
 Tool-call translation
 ---------------------
-Kora's capabilities declare Anthropic-style schemas (``input_schema``).
+Kora's capabilities declare JSON-Schema tool definitions (``input_schema``).
 Ollama speaks the OpenAI-style shape (``function`` / ``parameters``), so
 this module converts in both directions. The capability definitions
 themselves stay in one format - the adapter absorbs the difference, which
@@ -41,6 +41,7 @@ import os
 from typing import Any
 
 from kora_os.brains.base import BrainReply, TextStream, ToolCallRecord, ToolStream
+from kora_os.brains.memory_context import format_memories
 from kora_os.brains.tool_discipline import (
     CallLedger,
     constrained_schema,
@@ -52,7 +53,11 @@ from kora_os.capabilities import CapabilityRegistry
 from kora_os.settings import MAX_TOOL_ITERATIONS, OLLAMA_KEEP_ALIVE, STORAGE_DRIVE
 
 OLLAMA_HOST = os.getenv("OLLAMA_HOST", "http://127.0.0.1:11434").rstrip("/")
-OLLAMA_MODEL = os.getenv("KORA_OLLAMA_MODEL", "qwen2.5:7b")
+
+# 3B by default: it is the largest size that reliably fits in this
+# machine's free RAM, and tool-call format is enforced by
+# kora_os.brains.tool_discipline rather than bought with parameters.
+OLLAMA_MODEL = os.getenv("KORA_OLLAMA_MODEL", "qwen2.5:3b")
 
 _SYSTEM_PROMPT = f"""\
 You are Kora, Ella's locally-built AI assistant, running entirely on her \
@@ -76,8 +81,8 @@ Keep answers short and lead with the answer. If you do not know, say so.\
 """
 
 
-def to_ollama_tools(claude_tools: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Convert Anthropic-style tool definitions to Ollama's format."""
+def to_ollama_tools(tools: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Convert Kora's tool definitions to Ollama's format."""
 
     return [
         {
@@ -88,7 +93,7 @@ def to_ollama_tools(claude_tools: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "parameters": tool["input_schema"],
             },
         }
-        for tool in claude_tools
+        for tool in tools
     ]
 
 
@@ -102,10 +107,12 @@ class OllamaBrain:
         registry: CapabilityRegistry,
         model: str = OLLAMA_MODEL,
         host: str = OLLAMA_HOST,
+        memory: Any | None = None,
     ) -> None:
         self.registry = registry
         self.model = model
         self.host = host
+        self.memory = memory
         self._reason: str | None = None
 
     def _client(self) -> Any:
@@ -117,7 +124,17 @@ class OllamaBrain:
 
     @property
     def available(self) -> bool:
-        """Whether Ollama is up and the configured model is pulled."""
+        """Whether Ollama is up and a usable model is pulled.
+
+        The name resolution matters. The configured tag may be absent
+        while another tag of the same family is installed - a machine
+        with the 3B pulled and ``KORA_OLLAMA_MODEL`` still saying 7B.
+        Reporting "available" there and then asking Ollama for the 7B
+        produces a 404 on the first real message, which is exactly the
+        confident-nonsense failure this project keeps designing out. So
+        the installed sibling is adopted, and ``model`` then names what
+        will actually be requested and shown.
+        """
 
         try:
             import httpx
@@ -136,22 +153,47 @@ class OllamaBrain:
             self._reason = f"Ollama is running but has no models. Run: ollama pull {self.model}"
             return False
 
-        # Accept an exact match or the same model with any tag.
+        if self.model in models:
+            self._reason = None
+            return True
+
+        # Same family, different tag: use the one that is actually there.
         stem = self.model.split(":")[0]
+        installed = next(
+            (name for name in models if name.split(":")[0] == stem),
+            None,
+        )
 
-        if not any(name == self.model or name.split(":")[0] == stem for name in models):
-            self._reason = (
-                f"Ollama is running but '{self.model}' is not pulled. "
-                f"Run: ollama pull {self.model}  (available: {', '.join(models[:5])})"
-            )
-            return False
+        if installed is not None:
+            self.model = installed
+            self._reason = None
+            return True
 
-        self._reason = None
-        return True
+        self._reason = (
+            f"Ollama is running but '{self.model}' is not pulled. "
+            f"Run: ollama pull {self.model}  (available: {', '.join(models[:5])})"
+        )
+        return False
 
     @property
     def unavailable_reason(self) -> str | None:
         return self._reason
+
+    def system_prompt(self, message: str) -> tuple[str, list[int]]:
+        """The standing prompt, plus whatever Kora remembers that fits.
+
+        Memories go in the system message rather than as a fake user turn:
+        they are background Kora has, not something Ella just said, and a
+        model that treats them as the latest message will answer *them*
+        instead of her question.
+        """
+
+        block, memory_ids = format_memories(message, self.memory)
+
+        if not block:
+            return _SYSTEM_PROMPT, []
+
+        return f"{_SYSTEM_PROMPT}\n\n{block}", memory_ids
 
     async def unload(self) -> bool:
         """Drop the model from RAM immediately.
@@ -230,13 +272,14 @@ class OllamaBrain:
         on_text: TextStream | None = None,
         on_tool: ToolStream | None = None,
     ) -> BrainReply:
-        messages: list[dict[str, Any]] = [{"role": "system", "content": _SYSTEM_PROMPT}]
+        system_content, memory_ids = self.system_prompt(message)
+        messages: list[dict[str, Any]] = [{"role": "system", "content": system_content}]
 
         for turn in history or []:
             content = turn.get("content")
 
-            # History may hold Anthropic content blocks from a previous
-            # Claude turn; flatten those to plain text rather than choking.
+            # History may hold structured content blocks from an earlier
+            # turn; flatten those to plain text rather than choking.
             if isinstance(content, list):
                 content = " ".join(
                     block.get("text", "")
@@ -423,17 +466,25 @@ class OllamaBrain:
         if on_text is not None and final_text:
             await on_text(final_text)
 
+        metadata: dict[str, Any] = {
+            "model": self.model,
+            "host": self.host,
+            # How much correction this model needed. An empty list
+            # means it called tools cleanly on its own; a long one is
+            # the evidence for moving up a size.
+            "repairs": repairs,
+        }
+
+        if memory_ids:
+            # Which memories went into the prompt: a wrong answer about a
+            # saved fact can then be blamed on the memory or the model
+            # instead of being a mystery.
+            metadata["memories"] = memory_ids
+
         return BrainReply(
             text=final_text or "(no reply from the local model)",
             source="ollama",
             model_used=True,
             tool_calls=tool_records,
-            metadata={
-                "model": self.model,
-                "host": self.host,
-                # How much correction this model needed. An empty list
-                # means it called tools cleanly on its own; a long one is
-                # the evidence for moving up a size.
-                "repairs": repairs,
-            },
+            metadata=metadata,
         )

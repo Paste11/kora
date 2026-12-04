@@ -39,7 +39,7 @@ class _SilentAudit:
         "C:\\ProgramData\\Microsoft\\Crypto",
         "C:\\",
         "C:\\$Recycle.Bin",
-        "C:\\Users\\goldie\\AppData\\Local\\Microsoft\\Windows\\History",
+        "C:\\Users\\example\\AppData\\Local\\Microsoft\\Windows\\History",
     ],
 )
 def test_system_paths_are_protected(path):
@@ -48,7 +48,7 @@ def test_system_paths_are_protected(path):
 
 @pytest.mark.parametrize(
     "path",
-    ["C:\\Users\\goldie\\Downloads", "C:\\Users\\goldie\\Videos", "D:\\Project-Kora"],
+    ["C:\\Users\\example\\Downloads", "C:\\Users\\example\\Videos", "D:\\Project-Kora"],
 )
 def test_ordinary_paths_are_not_protected(path):
     assert not is_protected(path)
@@ -76,7 +76,7 @@ def test_unknown_paths_default_to_the_cautious_band():
 
 def test_breakable_data_is_not_recommended_on_an_unreliable_drive():
     candidate = Candidate(
-        path=Path("C:/Users/goldie/AppData/Local/pip/Cache"),
+        path=Path("C:/Users/example/AppData/Local/pip/Cache"),
         category="package-cache",
         size_bytes=10 * 1024**3,
         is_directory=True,
@@ -91,7 +91,7 @@ def test_breakable_data_is_not_recommended_on_an_unreliable_drive():
 
 def test_media_is_recommended_even_on_an_unreliable_drive():
     candidate = Candidate(
-        path=Path("C:/Users/goldie/Videos"),
+        path=Path("C:/Users/example/Videos"),
         category="media",
         size_bytes=20 * 1024**3,
         is_directory=True,
@@ -103,7 +103,7 @@ def test_media_is_recommended_even_on_an_unreliable_drive():
 
 
 def test_every_capability_declares_a_schema_and_tier():
-    """A capability without a schema would break the Claude tools array."""
+    """A capability without a schema would break the tools array."""
 
     registry = build_registry(PermissionGate(audit=_SilentAudit()))
 

@@ -113,7 +113,9 @@ class Decision:
 #: Called when a CONFIRM-tier request needs Ella's answer. Returns True
 #: to allow. Async because the real implementation round-trips through a
 #: websocket to the GUI and waits for a click.
-ConfirmCallback = Callable[[PermissionRequest], Awaitable[bool]]
+#: ``None`` means the request reached no one - no window was open to ask
+#: in. That is not a refusal, and must not be recorded as one.
+ConfirmCallback = Callable[[PermissionRequest], Awaitable[bool | None]]
 
 
 # Private key material and OS/browser credential stores. Matched against
@@ -455,6 +457,14 @@ class PermissionGate:
             )
 
         approved = await self._confirm(request)
+
+        if approved is None:
+            reason = (
+                "Refused: this needs approval but no window is open to ask "
+                "in. Open the Kora OS window and try again."
+            )
+            self._record(request, "denied", reason, risk="medium")
+            return Decision(allowed=False, tier=tier, reason=reason, asked_user=False)
 
         if approved:
             self._record(request, "allowed", "approved by Ella", risk="medium")

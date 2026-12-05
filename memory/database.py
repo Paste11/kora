@@ -66,7 +66,12 @@ class MemoryDatabase:
         self.database_path = Path(database_path)
         self.database_path.parent.mkdir(parents=True, exist_ok=True)
 
-        self.connection = sqlite3.connect(self.database_path)
+        # The API server builds this on the event loop but capability
+        # handlers run on worker threads, so a thread-bound connection
+        # turns an ordinary request into a ProgrammingError. SQLite
+        # connections are safe across threads when access is serialised,
+        # which it is here: one connection per process, no pool.
+        self.connection = sqlite3.connect(self.database_path, check_same_thread=False)
         self.connection.row_factory = sqlite3.Row
 
         self._create_tables()

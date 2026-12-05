@@ -22,6 +22,7 @@ from fastapi.staticfiles import StaticFiles
 
 from core.audit_log import AuditLog
 from kora_os.api import auth
+from kora_os.brains.base import BrainReply
 from kora_os.brains.router import BrainRouter
 from kora_os.capabilities import build_registry
 from kora_os.commands import ChatCommands
@@ -61,12 +62,18 @@ class Hub:
             except Exception:
                 self.disconnect(websocket)
 
-    async def request_approval(self, request: PermissionRequest) -> bool:
-        """Show an approval card in the GUI and wait for Ella to answer."""
+    async def request_approval(self, request: PermissionRequest) -> bool | None:
+        """Show an approval card in the GUI and wait for Ella to answer.
+
+        ``None`` means nobody was asked: there was no window to ask in.
+        That is different from a refusal, and the gate records it as
+        unasked so the audit trail never says Ella declined something she
+        never saw.
+        """
 
         if not self.connections:
             # No window open means nobody can consent. Fail closed.
-            return False
+            return None
 
         request_id = str(uuid.uuid4())
         future: asyncio.Future[bool] = asyncio.get_running_loop().create_future()
@@ -257,6 +264,61 @@ async def audit_trail(limit: int = 40) -> JSONResponse:
     return JSONResponse({"entries": kora.audit.read_recent(limit=limit)})
 
 
+async def run_chat_turn(websocket: WebSocket, kora_os: KoraOS, message: str) -> None:
+    """Answer one message on the socket, including anything it has to ask.
+
+    This runs as its own task rather than inline, and the reason is the
+    approval path: a CONFIRM-tier call inside a reply blocks until Ella
+    answers, and her answer arrives as the next message on this same
+    socket. Awaiting the turn inline deadlocks - the card is shown, she
+    clicks approve, and nothing is reading the click. That deadlock is
+    why this function exists instead of a few more lines in the loop.
+    """
+
+    # Same rule as /api/chat: commands are answered before the brain is
+    # consulted, and never become conversation turns.
+    command = kora_os.commands.handle(message)
+
+    if command is not None:
+        await websocket.send_json({"type": "reply_start"})
+        await websocket.send_json({"type": "reply_delta", "text": command.text})
+        await websocket.send_json({"type": "reply_end", **command.as_reply()})
+        return
+
+    await websocket.send_json({"type": "reply_start"})
+
+    async def on_text(chunk: str) -> None:
+        await websocket.send_json({"type": "reply_delta", "text": chunk})
+
+    async def on_tool(name: str, arguments: dict[str, Any], phase: str) -> None:
+        await websocket.send_json({
+            "type": "tool_activity",
+            "name": name,
+            "phase": phase,
+            "arguments": arguments,
+        })
+
+    try:
+        reply = await kora_os.brain.respond(
+            message,
+            history=kora_os.history,
+            on_text=on_text,
+            on_tool=on_tool,
+        )
+    except Exception as error:
+        # A failed turn costs the reply, not the window.
+        reply = BrainReply(
+            text=f"That turn failed: {type(error).__name__}: {error}",
+            source="error",
+        )
+
+    kora_os.history.append({"role": "user", "content": message})
+    kora_os.history.append({"role": "assistant", "content": reply.text})
+    kora_os.trim_history()
+
+    await websocket.send_json({"type": "reply_end", **reply.as_dict()})
+
+
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket) -> None:
     """The GUI's channel: chat in, streamed text and approval cards out."""
@@ -264,6 +326,7 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
     assert kora is not None
 
     await kora.hub.connect(websocket)
+    turn: asyncio.Task[None] | None = None
 
     try:
         await websocket.send_json({
@@ -295,49 +358,31 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
             if not message:
                 continue
 
-            # Same rule as /api/chat: commands are answered before the
-            # brain is consulted, and never become conversation turns.
-            command = kora.commands.handle(message)
-
-            if command is not None:
+            if turn is not None and not turn.done():
+                # One turn at a time: two overlapping replies would
+                # interleave their text into a single bubble.
+                busy = "I am still working on your last message - one moment."
                 await websocket.send_json({"type": "reply_start"})
+                await websocket.send_json({"type": "reply_delta", "text": busy})
                 await websocket.send_json({
-                    "type": "reply_delta",
-                    "text": command.text,
+                    "type": "reply_end",
+                    "text": busy,
+                    "source": "busy",
+                    "model_used": False,
+                    "tool_calls": [],
+                    "metadata": {},
                 })
-                await websocket.send_json({"type": "reply_end", **command.as_reply()})
                 continue
 
-            await websocket.send_json({"type": "reply_start"})
-
-            async def on_text(chunk: str) -> None:
-                await websocket.send_json({"type": "reply_delta", "text": chunk})
-
-            async def on_tool(name: str, arguments: dict[str, Any], phase: str) -> None:
-                await websocket.send_json({
-                    "type": "tool_activity",
-                    "name": name,
-                    "phase": phase,
-                    "arguments": arguments,
-                })
-
-            reply = await kora.brain.respond(
-                message,
-                history=kora.history,
-                on_text=on_text,
-                on_tool=on_tool,
-            )
-
-            kora.history.append({"role": "user", "content": message})
-            kora.history.append({"role": "assistant", "content": reply.text})
-            kora.trim_history()
-
-            await websocket.send_json({"type": "reply_end", **reply.as_dict()})
+            turn = asyncio.create_task(run_chat_turn(websocket, kora, message))
 
     except WebSocketDisconnect:
         kora.hub.disconnect(websocket)
     except Exception:
         kora.hub.disconnect(websocket)
+    finally:
+        if turn is not None and not turn.done():
+            turn.cancel()
 
 
 # Static assets live under /static so they cannot shadow the API routes.
